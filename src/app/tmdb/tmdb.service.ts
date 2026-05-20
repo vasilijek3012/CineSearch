@@ -1,17 +1,13 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map, shareReplay } from 'rxjs';
 
-import { environment } from '../../environments/environment';
 import {
-  TmdbGenre,
   TmdbGenreListResponse,
   TmdbMovie,
   TmdbMovieDetails,
   TmdbSearchResponse,
 } from './tmdb.types';
-
-const TMDB_API_BASE = 'https://api.themoviedb.org/3';
 
 @Injectable({ providedIn: 'root' })
 export class TmdbService {
@@ -20,31 +16,19 @@ export class TmdbService {
   private genresCache?: Observable<Map<number, string>>;
 
   getPopularMovies(page = 1) {
-    return this.http.get<TmdbSearchResponse<TmdbMovie>>(`${TMDB_API_BASE}/movie/popular`, {
-      headers: this.authHeaders(),
-      params: this.authParams().set('language', 'en-US').set('page', String(page)),
+    return this.http.get<TmdbSearchResponse<TmdbMovie>>('/api/movies/popular', {
+      params: { page: String(page) },
     });
   }
 
   searchMovies(query: string) {
-    return this.http.get<TmdbSearchResponse<TmdbMovie>>(
-      `${TMDB_API_BASE}/search/movie`,
-      {
-        headers: this.authHeaders(),
-        params: this.authParams()
-          .set('query', query)
-          .set('include_adult', 'false')
-          .set('language', 'en-US')
-          .set('page', '1'),
-      },
-    );
+    return this.http.get<TmdbSearchResponse<TmdbMovie>>('/api/movies/search', {
+      params: { query },
+    });
   }
 
   getMovieDetails(movieId: number) {
-    return this.http.get<TmdbMovieDetails>(`${TMDB_API_BASE}/movie/${movieId}`, {
-      headers: this.authHeaders(),
-      params: this.authParams().set('language', 'en-US'),
-    });
+    return this.http.get<TmdbMovieDetails>(`/api/movies/${movieId}`);
   }
 
   getMovieDetailsCached(movieId: number) {
@@ -60,10 +44,7 @@ export class TmdbService {
     if (this.genresCache) return this.genresCache;
 
     this.genresCache = this.http
-      .get<TmdbGenreListResponse>(`${TMDB_API_BASE}/genre/movie/list`, {
-        headers: this.authHeaders(),
-        params: this.authParams().set('language', 'en-US'),
-      })
+      .get<TmdbGenreListResponse>('/api/movies/genres')
       .pipe(
         map((res) => {
           const mapOut = new Map<number, string>();
@@ -85,20 +66,4 @@ export class TmdbService {
     if (!path) return null;
     return `https://image.tmdb.org/t/p/${size}${path}`;
   }
-
-  private authHeaders(): HttpHeaders | undefined {
-    const token = environment.tmdbReadAccessToken?.trim();
-    if (!token) return undefined;
-    return new HttpHeaders({ Authorization: `Bearer ${token}` });
-  }
-
-  private authParams(): HttpParams {
-    const token = environment.tmdbReadAccessToken?.trim();
-    if (token) return new HttpParams();
-
-    const apiKey = environment.tmdbApiKey?.trim();
-    if (!apiKey) return new HttpParams();
-    return new HttpParams().set('api_key', apiKey);
-  }
 }
-

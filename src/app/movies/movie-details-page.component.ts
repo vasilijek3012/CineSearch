@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 
@@ -10,7 +11,7 @@ import { RatingService } from './rating.service';
 @Component({
   selector: 'cs-movie-details-page',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule],
   template: `
     @if (movie(); as m) {
       <div class="min-h-dvh">
@@ -109,15 +110,15 @@ import { RatingService } from './rating.service';
                 </div>
               </div>
 
-              <!-- Your rating -->
+              <!-- Your rating & review -->
               <div class="rounded-2xl bg-surface-900 p-5 ring-1 ring-white/10">
                 <div class="flex items-center justify-between gap-3">
-                  <div class="text-sm font-semibold text-zinc-200">Your rating</div>
+                  <div class="text-sm font-semibold text-zinc-200">Your rating &amp; review</div>
                   <button
                     (click)="openRatingModal()"
                     class="rounded-xl bg-red-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-red-500 active:scale-[.98]"
                   >
-                    {{ existingRating() ? 'Update rating' : 'Rate this movie' }}
+                    {{ existingRating() ? 'Edit' : 'Rate this movie' }}
                   </button>
                 </div>
                 <div class="mt-3 flex items-center gap-1">
@@ -135,6 +136,22 @@ import { RatingService } from './rating.service';
                     }
                   </span>
                 </div>
+                @if (existingLiked() || existingDisliked()) {
+                  <div class="mt-4 flex flex-col gap-2">
+                    @if (existingLiked(); as liked) {
+                      <div class="rounded-xl bg-black/30 p-3 ring-1 ring-white/5">
+                        <div class="mb-1 text-[11px] font-semibold text-green-400">What I liked</div>
+                        <div class="text-sm leading-relaxed text-zinc-200">{{ liked }}</div>
+                      </div>
+                    }
+                    @if (existingDisliked(); as disliked) {
+                      <div class="rounded-xl bg-black/30 p-3 ring-1 ring-white/5">
+                        <div class="mb-1 text-[11px] font-semibold text-red-400">What I disliked</div>
+                        <div class="text-sm leading-relaxed text-zinc-200">{{ disliked }}</div>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
 
               <!-- More info -->
@@ -187,6 +204,30 @@ import { RatingService } from './rating.service';
             <!-- Label -->
             <div class="mt-2 h-5 text-center text-sm text-zinc-400">
               {{ ratingLabels[activeStar()] ?? '' }}
+            </div>
+
+            <!-- Review fields -->
+            <div class="mt-4 flex flex-col gap-3">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-green-400">What did you like?</label>
+                <textarea
+                  class="w-full resize-none rounded-xl bg-black/30 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-green-500/50"
+                  rows="2"
+                  placeholder="Optional — what stood out?"
+                  [ngModel]="likedText()"
+                  (ngModelChange)="likedText.set($event)"
+                ></textarea>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-red-400">What did you dislike?</label>
+                <textarea
+                  class="w-full resize-none rounded-xl bg-black/30 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 ring-1 ring-white/10 focus:outline-none focus:ring-2 focus:ring-red-500/50"
+                  rows="2"
+                  placeholder="Optional — anything that bothered you?"
+                  [ngModel]="dislikedText()"
+                  (ngModelChange)="dislikedText.set($event)"
+                ></textarea>
+              </div>
             </div>
 
             @if (ratingError(); as err) {
@@ -285,11 +326,15 @@ export class MovieDetailsPageComponent {
 
   adultBadgeSrc = computed(() => (this.movie()?.adult ? '/adult-18plus.svg' : '/adult-allages.svg'));
 
-  // ── Rating state ──
+  // ── Rating & review state ──
   existingRating = signal<number | null>(null);
+  existingLiked = signal<string | null>(null);
+  existingDisliked = signal<string | null>(null);
   showRatingModal = signal(false);
   selectedStar = signal(0);
   hoveredStar = signal(0);
+  likedText = signal('');
+  dislikedText = signal('');
   ratingBusy = signal(false);
   ratingError = signal<string | null>(null);
 
@@ -298,6 +343,8 @@ export class MovieDetailsPageComponent {
   openRatingModal() {
     this.selectedStar.set(this.existingRating() ?? 0);
     this.hoveredStar.set(0);
+    this.likedText.set(this.existingLiked() ?? '');
+    this.dislikedText.set(this.existingDisliked() ?? '');
     this.ratingError.set(null);
     this.showRatingModal.set(true);
   }
@@ -314,8 +361,10 @@ export class MovieDetailsPageComponent {
     this.ratingBusy.set(true);
     this.ratingError.set(null);
     try {
-      await this.ratingService.rateMovie(movie, star);
+      await this.ratingService.rateMovie(movie, star, this.likedText(), this.dislikedText());
       this.existingRating.set(star);
+      this.existingLiked.set(this.likedText().trim() || null);
+      this.existingDisliked.set(this.dislikedText().trim() || null);
       this.showRatingModal.set(false);
     } catch (e) {
       this.ratingError.set(e instanceof Error ? e.message : 'Failed to save rating. Please try again.');
@@ -337,12 +386,14 @@ export class MovieDetailsPageComponent {
       )
       .subscribe((m) => this.genresMap.set(m));
 
-    // Load the current user's existing rating for this movie
+    // Load the current user's existing rating + review for this movie
     effect(() => {
       const id = this.movie()?.id;
       if (!id) return;
-      this.ratingService.getUserRating(id).then((r) => {
-        this.existingRating.set(r);
+      this.ratingService.getUserReview(id).then((review) => {
+        this.existingRating.set(review?.rating ?? null);
+        this.existingLiked.set(review?.liked ?? null);
+        this.existingDisliked.set(review?.disliked ?? null);
       }).catch(() => {});
     });
   }

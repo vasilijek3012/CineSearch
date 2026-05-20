@@ -28,5 +28,13 @@ export const routes: Routes = [
         (m) => m.MovieDetailsPageComponent,
       ),
   },
+  {
+    path: 'my-ratings',
+    canMatch: [authGuard],
+    loadComponent: () =>
+      import('./movies/my-ratings-page.component').then(
+        (m) => m.MyRatingsPageComponent,
+      ),
+  },
   { path: '**', redirectTo: '' },
 ];

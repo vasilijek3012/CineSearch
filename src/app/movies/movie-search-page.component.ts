@@ -1,5 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, distinctUntilChanged, finalize, map, of, switchMap, tap } from 'rxjs';
@@ -8,13 +8,12 @@ import { MovieCardComponent } from './movie-card.component';
 import { TmdbService } from '../tmdb/tmdb.service';
 import { TmdbMovie } from '../tmdb/tmdb.types';
 import { SpinnerComponent } from '../ui/spinner.component';
-import { environment } from '../../environments/environment';
 import { MovieSelectionStore } from './movie-selection.store';
 
 @Component({
   selector: 'cs-movie-search-page',
   standalone: true,
-  imports: [FormsModule, MovieCardComponent, SpinnerComponent],
+  imports: [FormsModule, MovieCardComponent, SpinnerComponent, RouterLink],
   template: `
     <div class="min-h-dvh">
       <header class="sticky top-0 z-40 border-b border-white/5 bg-surface-950/80 backdrop-blur">
@@ -27,11 +26,12 @@ import { MovieSelectionStore } from './movie-selection.store';
             </div>
           </div>
 
-          <div class="hidden items-center gap-2 text-xs text-zinc-500 sm:flex">
-            <span class="rounded-full bg-white/5 px-2 py-1 ring-1 ring-white/10">Dark</span>
-            <span class="rounded-full bg-white/5 px-2 py-1 ring-1 ring-white/10">Responsive</span>
-            <span class="rounded-full bg-white/5 px-2 py-1 ring-1 ring-white/10">Signals</span>
-          </div>
+          <a
+            routerLink="/my-ratings"
+            class="inline-flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm text-zinc-200 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-zinc-50"
+          >
+            ★ My Ratings
+          </a>
         </div>
       </header>
 
@@ -69,13 +69,6 @@ import { MovieSelectionStore } from './movie-selection.store';
               </div>
             </div>
           </div>
-
-          @if (missingKey()) {
-            <div class="rounded-2xl bg-yellow-500/10 p-4 text-sm text-yellow-100 ring-1 ring-yellow-400/20">
-              Add your TMDb API key in <code class="font-mono">src/environments/environment.ts</code> (field
-              <code class="font-mono">tmdbApiKey</code>) and restart <code class="font-mono">ng serve</code>.
-            </div>
-          }
 
           @if (error(); as err) {
             <div class="rounded-2xl bg-red-500/10 p-4 text-sm text-red-200 ring-1 ring-red-500/20">
@@ -127,12 +120,6 @@ export class MovieSearchPageComponent {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  missingKey = computed(() => {
-    const hasAnyCred =
-      !!environment.tmdbApiKey?.trim() || !!environment.tmdbReadAccessToken?.trim();
-    return !hasAnyCred && this.query().trim().length >= 2;
-  });
-
   constructor() {
     this.loadHome();
 
@@ -156,7 +143,7 @@ export class MovieSearchPageComponent {
               // Most common: missing/invalid API key or CORS/connection issues.
               const msg =
                 err?.status === 401 || err?.status === 403
-                  ? 'TMDb authentication failed. Set tmdbApiKey (or tmdbReadAccessToken) in environment.ts.'
+                  ? 'TMDb authentication failed. Check your TMDB credentials in the server .env.'
                   : 'Search failed. Please try again.';
               this.error.set(msg);
               this.movies.set([]);
@@ -182,7 +169,7 @@ export class MovieSearchPageComponent {
         catchError((err) => {
           const msg =
             err?.status === 401 || err?.status === 403
-              ? 'TMDb authentication failed. Set tmdbApiKey (or tmdbReadAccessToken) in environment.ts.'
+              ? 'TMDb authentication failed. Check your TMDB credentials in the server .env.'
               : 'Could not load popular movies.';
           this.error.set(msg);
           this.homeMovies.set([]);

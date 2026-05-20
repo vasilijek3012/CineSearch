@@ -14,7 +14,7 @@ npm install
 
 Open `src/environments/environment.ts` and set **either**:
 
-- `tmdbApiKey` (TMDb v3 API key), or
+- `3` (TMDb v3 API key), or
 - `tmdbReadAccessToken` (TMDb v4 read access token)
 
 3) (Optional but recommended) Add Supabase for auth + database
